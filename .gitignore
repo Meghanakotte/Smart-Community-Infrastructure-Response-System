@@ -1,0 +1,9 @@
+node_modules/
+backend/node_modules/
+frontend/smart-city/node_modules/
+frontend/smart-city/dist/
+backend/dist/
+.env
+.env.*
+.vscode/
+.DS_Store

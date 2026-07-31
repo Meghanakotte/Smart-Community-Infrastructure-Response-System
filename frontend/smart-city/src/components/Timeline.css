@@ -1,0 +1,96 @@
+.timeline-container {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 14px;
+  border: 1px solid #e2e8f0;
+}
+
+.timeline-title {
+  margin: 0 0 14px 0;
+  font-size: 0.95rem;
+  color: #1e293b;
+  font-weight: 700;
+}
+
+.timeline-list {
+  position: relative;
+  padding-left: 20px;
+  border-left: 2px solid #cbd5e1;
+}
+
+.timeline-item {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.timeline-item:last-child {
+  margin-bottom: 0;
+}
+
+.timeline-dot {
+  position: absolute;
+  left: -29px;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #3b82f6;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  box-shadow: 0 0 0 3px #f8fafc;
+}
+
+.timeline-dot-resolved {
+  background: #10b981;
+}
+
+.timeline-dot-rejected {
+  background: #ef4444;
+}
+
+.timeline-dot-active {
+  background: #3b82f6;
+}
+
+.timeline-content {
+  background: #ffffff;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+}
+
+.timeline-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.timeline-status {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: #0f172a;
+  text-transform: capitalize;
+}
+
+.timeline-time {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.timeline-author {
+  font-size: 0.75rem;
+  color: #475569;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.timeline-remarks {
+  font-size: 0.8rem;
+  color: #334155;
+  font-style: italic;
+}
