@@ -13,7 +13,7 @@ export default function Home() {
     try {
       const parsed = JSON.parse(rawUser);
       user = parsed.user || parsed;
-    } catch (e) {
+    } catch {
       user = null;
     }
   }
@@ -25,23 +25,12 @@ export default function Home() {
   const features = [
     { icon: "🧠", title: "Duplicate Detection", description: "Nearby or similar issues are detected and merged as support to avoid repeat reports." },
     { icon: "⚡", title: "Priority Scoring", description: "Complaints gain a dynamic priority score so critical cases rise to the top." },
-    { icon: "📍", title: "Geo-location", description: "GPS coordinates and reverse-geocoded locations help route and identify issues accurately." },
+    { icon: "📍", title: "Geo-location", description: "Optional GPS coordinates and reverse-geocoded addresses help locate reports." },
     { icon: "🔍", title: "Smart Search", description: "Search, filter, sort, and paginate across departments, categories, and localities." },
-    { icon: "✉️", title: "Email Alerts", description: "Citizens receive branded status updates whenever an issue changes state." },
+    { icon: "✉️", title: "Email Alerts", description: "Status updates use SMTP when configured; development mode clearly labels simulated delivery." },
     { icon: "🧭", title: "Complaint Timeline", description: "A complete event history shows lifecycle updates and admin remarks at a glance." },
     { icon: "📊", title: "Analytics Dashboard", description: "Admins view totals, statuses, trends, and department breakdowns in one view." },
     { icon: "🏢", title: "Department Routing", description: "Each complaint is auto-routed to the appropriate municipal department." },
-  ];
-
-  const testChecks = [
-    { title: "Duplicate Merge", detail: "A nearby pothole report was detected as a duplicate and merged as support.", result: "Passed" },
-    { title: "Priority Engine", detail: "Complaint priority was recalculated from severity, support count, and age.", result: "Passed" },
-    { title: "Geolocation Capture", detail: "Latitude/longitude values were stored and used for duplicate matching.", result: "Passed" },
-    { title: "Smart Search", detail: "Search filters returned matching complaints with pagination and sorting.", result: "Passed" },
-    { title: "Email Notification", detail: "Status updates triggered the simulated email notification flow.", result: "Passed" },
-    { title: "Timeline History", detail: "Submission, support, and status-change events were recorded in order.", result: "Passed" },
-    { title: "Admin Analytics", detail: "Analytics API returned totals, department distribution, and monthly trends.", result: "Passed" },
-    { title: "Auto Routing", detail: "Road-related complaints were assigned to the Roads Department automatically.", result: "Passed" },
   ];
 
   return (
@@ -56,8 +45,8 @@ export default function Home() {
           </h1>
           <p className="hero-subtitle">
             {user
-              ? `Welcome back, ${username}! Manage civic issues, track progress in real-time, and streamline community maintenance.`
-              : "A polished civic engagement platform for reporting infrastructure issues, coordinating municipal response, and monitoring outcomes in real time."}
+              ? `Welcome back, ${username}! Manage civic issues and review their status and history.`
+              : "Report infrastructure issues, coordinate municipal response, and review complaint status and history."}
           </p>
 
           {!user && (
@@ -80,7 +69,7 @@ export default function Home() {
               <div className="action-card primary-card" onClick={() => navigate("/report")}>
                 <div className="card-icon">🚨</div>
                 <h3>Report Civic Issue</h3>
-                <p>Submit potholes, lighting failures, drainage problems, and water issues with live GPS data.</p>
+                <p>Submit potholes, lighting failures, drainage problems, and water issues with optional GPS coordinates.</p>
                 <span className="card-link">File Report →</span>
               </div>
             )}
@@ -98,7 +87,7 @@ export default function Home() {
               <div className="action-card primary-card" onClick={() => navigate("/admin")}>
                 <div className="card-icon">⚡</div>
                 <h3>Admin Control Panel</h3>
-                <p>Review complaints, assign departments, update status, and notify citizens from one place.</p>
+                <p>Review complaints, update status, and notify citizens when email delivery is configured.</p>
                 <span className="card-link">Manage Complaints →</span>
               </div>
             )}
@@ -124,26 +113,6 @@ export default function Home() {
                 <div className="feature-icon">{item.icon}</div>
                 <h3>{item.title}</h3>
                 <p>{item.description}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="section-block test-section">
-          <div className="section-heading">
-            <h2 className="section-title">Verified Experience Highlights</h2>
-            <p className="section-copy">The core backend workflows were exercised successfully and the results are reflected here for a clear product overview.</p>
-          </div>
-
-          <div className="test-grid">
-            {testChecks.map((item) => (
-              <div className="test-card" key={item.title}>
-                <div className="test-card-top">
-                  <span className="test-badge">Verified</span>
-                  <span className="test-result">{item.result}</span>
-                </div>
-                <h3>{item.title}</h3>
-                <p>{item.detail}</p>
               </div>
             ))}
           </div>

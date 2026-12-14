@@ -13,6 +13,8 @@ export default function All_Reports() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const [activeTimelineId, setActiveTimelineId] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
 
   useEffect(() => {
     async function loadComplaints() {
@@ -21,7 +23,7 @@ export default function All_Reports() {
       setMessage(null);
 
       try {
-        const res = await fetch(`${API_BASE_CITIZEN}/track`, {
+        const res = await fetch(`${API_BASE_CITIZEN}/complaints/search?limit=100&page=${page}`, {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
@@ -53,25 +55,13 @@ export default function All_Reports() {
         }
 
         const data = await res.json();
+        setPages(data.pagination?.pages || 1);
 
-        const citizens = Array.isArray(data)
-          ? data
-          : Array.isArray(data.items)
-          ? data.items
-          : [];
-
-        // Flatten complaints across all citizens and include status
-        const flat = citizens.flatMap((citizen) => {
-          const createdAtCitizen = citizen.createdAt || null;
-          const username = citizen.username || null;
-          return (citizen.complaints || []).map((c) => ({
-            ...c,
-            _parentId: citizen._id || citizen.id || null,
-            _parentUsername: username,
-            reportedAt: c.createdAt || createdAtCitizen || null,
-            status: (c.status || "submitted").toLowerCase(),
-          }));
-        });
+        const flat = (data.items || []).map((complaint) => ({
+          ...complaint,
+          reportedAt: complaint.createdAt || null,
+          status: (complaint.status || "submitted").toLowerCase(),
+        }));
 
         // Sort newest first
         flat.sort((a, b) => {
@@ -90,7 +80,7 @@ export default function All_Reports() {
     }
 
     loadComplaints();
-  }, []);
+  }, [page]);
 
   const renderStatusPill = (status) => {
     let label = "Submitted";
@@ -215,6 +205,17 @@ export default function All_Reports() {
           );
         })}
       </div>
+      {pages > 1 && (
+        <div className="pagination-bar">
+          <button className="btn-page" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
+            Previous
+          </button>
+          <span>Page {page} of {pages}</span>
+          <button className="btn-page" disabled={page === pages} onClick={() => setPage((value) => value + 1)}>
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }

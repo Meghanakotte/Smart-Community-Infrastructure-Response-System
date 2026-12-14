@@ -1,33 +1,46 @@
 import express from "express";
-import jwt from "jsonwebtoken";
-const { sign } = jwt;
 import { AdminModel } from "../schema/adminSchema.js";
 import { citizenModel } from "../schema/citizenSchema.js";
 import { ComplaintModel } from "../schema/complaintSchema.js";
 import { calculatePriorityScore, getPriorityBadge } from "../utils/priorityEngine.js";
 import { sendStatusEmail } from "../services/emailService.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 export const adminRoute = express.Router();
 adminRoute.use(express.json());
+adminRoute.use(requireAuth, requireRole("admin"));
 
 // Update complaint status & feedback (Existing route preserved & enhanced)
 adminRoute.patch("/complaint/:parentId/:complaintId/status", async (req, res) => {
   try {
     const { parentId, complaintId } = req.params;
-    const { status: newStatus, feedback = "", remarks = "" } = req.body;
-
-    if (!newStatus) {
-      return res.status(400).json({ message: "New status is required." });
+    const { status: newStatus, feedback = "", remarks = "" } = req.body || {};
+    const allowedStatuses = ["submitted", "pending", "verified", "assigned", "in-progress", "resolved", "completed", "rejected"];
+    if (!/^[a-f\d]{24}$/i.test(complaintId)) {
+      return res.status(400).json({ message: "Invalid complaint id." });
+    }
+    if (typeof newStatus !== "string" || !allowedStatuses.includes(newStatus.toLowerCase().trim())) {
+      return res.status(400).json({ message: "A valid complaint status is required." });
+    }
+    if (typeof feedback !== "string" || typeof remarks !== "string" || feedback.length > 2000 || remarks.length > 2000) {
+      return res.status(400).json({ message: "Feedback and remarks must be text no longer than 2000 characters." });
     }
 
     const normStatus = newStatus.toLowerCase().trim();
 
     // 1. Update standalone Complaint document if present
     let complaintDoc = await ComplaintModel.findById(complaintId);
-    let citizenDoc = await citizenModel.findById(parentId);
+    let citizenDoc = complaintDoc?.userId
+      ? await citizenModel.findById(complaintDoc.userId)
+      : /^[a-f\d]{24}$/i.test(parentId || "")
+        ? await citizenModel.findById(parentId)
+        : null;
 
     if (!citizenDoc) {
       citizenDoc = await citizenModel.findOne({ "complaints._id": complaintId });
+    }
+    if (!complaintDoc && !citizenDoc?.complaints?.id(complaintId)) {
+      return res.status(404).json({ message: "Complaint not found." });
     }
 
     const updatedRemark = feedback || remarks || `Status changed to '${normStatus}' by admin.`;
@@ -47,7 +60,7 @@ adminRoute.patch("/complaint/:parentId/:complaintId/status", async (req, res) =>
       complaintDoc.timeline.push({
         status: normStatus,
         timestamp: new Date(),
-        updatedBy: "Admin",
+        updatedBy: req.user.username,
         remarks: updatedRemark,
       });
 
@@ -71,7 +84,7 @@ adminRoute.patch("/complaint/:parentId/:complaintId/status", async (req, res) =>
         embeddedComplaint.timeline.push({
           status: normStatus,
           timestamp: new Date(),
-          updatedBy: "Admin",
+          updatedBy: req.user.username,
           remarks: updatedRemark,
         });
 
@@ -85,8 +98,9 @@ adminRoute.patch("/complaint/:parentId/:complaintId/status", async (req, res) =>
     const targetLocation = complaintDoc?.location || "Municipal Area";
     const targetCategory = complaintDoc?.category || "Civic Issue";
 
+    let emailDelivery = "disabled";
     if (targetEmail) {
-      sendStatusEmail({
+      emailDelivery = await sendStatusEmail({
         toEmail: targetEmail,
         recipientName: targetUsername,
         complaintId,
@@ -101,10 +115,11 @@ adminRoute.patch("/complaint/:parentId/:complaintId/status", async (req, res) =>
     return res.status(200).json({
       message: "Status updated successfully ✅",
       complaint: complaintDoc || citizenDoc?.complaints?.id(complaintId),
+      emailDelivery,
     });
   } catch (err) {
     console.error("Status patch error:", err);
-    return res.status(500).json({ message: "Failed to update status", error: err.message });
+    return res.status(500).json({ message: "Failed to update status." });
   }
 });
 
@@ -136,12 +151,12 @@ adminRoute.get("/analytics", async (req, res) => {
     let inProgressCount = 0;
     let rejectedCount = 0;
 
-    const categoryMap = {};
-    const departmentMap = {};
+    const categoryMap = new Map();
+    const departmentMap = new Map();
     let totalResolutionMs = 0;
     let resolvedWithDurationCount = 0;
 
-    const monthlyCounts = {};
+    const monthlyCounts = new Map();
 
     const enrichedComplaints = complaints.map((c) => {
       const doc = typeof c.toObject === "function" ? c.toObject() : c;
@@ -151,9 +166,9 @@ adminRoute.get("/analytics", async (req, res) => {
         resolvedCount++;
 
         // Calculate resolution time if timeline or updatedAt present
-        const resolvedEvent = (doc.timeline || []).find(
-          (t) => (t.status || "").toLowerCase() === "resolved" || (t.status || "").toLowerCase() === "completed"
-        );
+        const resolvedEvent = (doc.timeline || []).filter(
+          (t) => ["resolved", "completed"].includes((t.status || "").toLowerCase())
+        ).at(-1);
         const resolvedTime = resolvedEvent ? new Date(resolvedEvent.timestamp) : doc.updatedAt ? new Date(doc.updatedAt) : null;
         const createdTime = doc.createdAt ? new Date(doc.createdAt) : null;
 
@@ -171,17 +186,17 @@ adminRoute.get("/analytics", async (req, res) => {
 
       // Group by Category
       const cat = doc.category || "Uncategorized";
-      categoryMap[cat] = (categoryMap[cat] || 0) + 1;
+      categoryMap.set(cat, (categoryMap.get(cat) || 0) + 1);
 
       // Group by Department
       const dept = doc.department || "General Municipal Services";
-      departmentMap[dept] = (departmentMap[dept] || 0) + 1;
+      departmentMap.set(dept, (departmentMap.get(dept) || 0) + 1);
 
       // Monthly Trend (e.g. "Jul 2026")
       const monthKey = doc.createdAt
         ? new Date(doc.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })
         : "Unknown";
-      monthlyCounts[monthKey] = (monthlyCounts[monthKey] || 0) + 1;
+      monthlyCounts.set(monthKey, (monthlyCounts.get(monthKey) || 0) + 1);
 
       // Recalculate priority
       doc.priorityScore = calculatePriorityScore({
@@ -217,11 +232,12 @@ adminRoute.get("/analytics", async (req, res) => {
       inProgressCount,
       rejectedCount,
       avgResolutionHours,
-      byCategory: Object.entries(categoryMap).map(([category, count]) => ({ category, count })),
-      byDepartment: Object.entries(departmentMap).map(([department, count]) => ({ department, count })),
+      byCategory: Array.from(categoryMap, ([category, count]) => ({ category, count })),
+      byDepartment: Array.from(departmentMap, ([department, count]) => ({ department, count })),
       topPriority,
       mostSupported,
-      monthlyTrend: Object.entries(monthlyCounts).map(([month, count]) => ({ month, count })),
+      monthlyTrend: Array.from(monthlyCounts, ([month, count]) => ({ month, count }))
+        .sort((a, b) => new Date(a.month) - new Date(b.month)),
     });
   } catch (err) {
     console.error("Analytics error:", err);

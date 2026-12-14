@@ -6,11 +6,17 @@ import { API_BASE } from "../config";
 /**
  * AuthContext responsibilities:
  * - keep `user` and `token` in React state for immediate re-renders
- * - persist minimal data to localStorage for page reload persistence
- * - attach Authorization header to axios defaults when token present
+ * - persist display identity for page reloads while the HttpOnly cookie is verified
  */
 
 const AUTH_KEY = "user"; // keep same key you already used for compatibility
+const clearLegacyTokens = () => {
+  try {
+    for (const key of ["token", "accessToken", "authToken"]) localStorage.removeItem(key);
+  } catch (error) {
+    console.warn("Unable to clear legacy authentication tokens:", error.message);
+  }
+};
 
 const api = axios.create({
   baseURL: `${API_BASE}/city-api`,
@@ -21,7 +27,7 @@ const AuthContext = createContext({
   user: null,
   token: null,
   loading: true,
-  login: async (userObj, token) => {},
+  login: async () => {},
   logout: () => {},
   refresh: async () => {},
 });
@@ -33,62 +39,74 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // initialize from localStorage (fast, no network)
+  // The HttpOnly session cookie, not cached browser state, is authoritative.
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(AUTH_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setUser(parsed.user || parsed);
-        setToken(parsed.token || null);
-        if (parsed.token) {
-          api.defaults.headers.common.Authorization = `Bearer ${parsed.token}`;
+    let active = true;
+    clearLegacyTokens();
+    api.get("/citizen/auth/me")
+      .then(({ data }) => {
+        if (!active) return;
+        setUser(data.user);
+        setToken(null);
+        try {
+          localStorage.setItem(AUTH_KEY, JSON.stringify({ user: data.user }));
+        } catch (error) {
+          console.warn("Unable to persist session identity:", error.message);
         }
-      }
-    } catch (e) {
-      // ignore parse error
-      localStorage.removeItem(AUTH_KEY);
-    } finally {
-      setLoading(false);
-    }
+        window.dispatchEvent(new Event("authChanged"));
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        setToken(null);
+        localStorage.removeItem(AUTH_KEY);
+        window.dispatchEvent(new Event("authChanged"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // convenience: persist minimal data
-  const persist = (u, t) => {
-    const payload = { user: u, token: t };
+  const persist = (u) => {
     try {
-      localStorage.setItem(AUTH_KEY, JSON.stringify(payload));
+      localStorage.setItem(AUTH_KEY, JSON.stringify({ user: u }));
     } catch (e) {
       console.warn("Failed to persist auth:", e);
     }
   };
 
-  const login = (u, t) => {
+  const login = (u) => {
+    clearLegacyTokens();
     setUser(u);
-    setToken(t || null);
-    if (t) api.defaults.headers.common.Authorization = `Bearer ${t}`;
-    else delete api.defaults.headers.common.Authorization;
-    persist(u, t);
+    setToken(null);
+    persist(u);
   };
 
   const logout = () => {
+    clearLegacyTokens();
     setUser(null);
     setToken(null);
-    delete api.defaults.headers.common.Authorization;
     localStorage.removeItem(AUTH_KEY);
+    api.post("/citizen/logout").catch((err) => {
+      console.error("Logout request failed:", err.message);
+    });
   };
 
   // optional: refresh user from server using token (background)
   const refresh = async () => {
-    if (!token) return null;
     try {
-      const res = await api.get("/auth/me"); // adjust endpoint if needed
-      const u = res.data.user || res.data;
+      const res = await api.get("/citizen/auth/me");
+      const u = res.data.user;
       setUser(u);
-      persist(u, token);
+      persist(u);
       return u;
     } catch (err) {
-      console.debug("refresh failed", err?.message || err);
+      console.error("Session refresh failed:", err.message);
+      logout();
       return null;
     }
   };

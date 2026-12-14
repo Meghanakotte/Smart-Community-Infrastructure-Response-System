@@ -1,6 +1,6 @@
 // Register.jsx
 import React, { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { API_BASE } from "../config";
@@ -9,10 +9,10 @@ const REGISTER_PATH = "/city-api/citizen/register"; // change if your route diff
 
 export default function Register() {
   const {
+    control,
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-    watch,
     reset,
   } = useForm();
 
@@ -21,7 +21,7 @@ export default function Register() {
   const [serverError, setServerError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  const password = watch("password", "");
+  const password = useWatch({ control, name: "password", defaultValue: "" });
 
   const onSubmit = async (data) => {
     setServerError(null);
@@ -37,7 +37,7 @@ export default function Register() {
     };
 
     try {
-      const res = await axios.post(`${API_BASE}${REGISTER_PATH}`, payload, {
+      await axios.post(`${API_BASE}${REGISTER_PATH}`, payload, {
         headers: { "Content-Type": "application/json" },
         withCredentials: true,
       });
@@ -120,9 +120,10 @@ export default function Register() {
               type="password"
               {...register("password", {
                 required: "Password is required",
-                minLength: { value: 6, message: "Minimum 6 characters" },
+                minLength: { value: 8, message: "Minimum 8 characters" },
+                maxLength: { value: 72, message: "Maximum 72 characters" },
               })}
-              placeholder="At least 6 characters"
+              placeholder="8-72 characters"
               className={errors.password ? "input error" : "input"}
             />
             <small className="errorMsg">{errors.password?.message}</small>

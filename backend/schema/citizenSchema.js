@@ -5,6 +5,10 @@ const citizenSchema = new Schema(
     username: {
       type: String,
       required: true,
+      unique: true,
+      trim: true,
+      minlength: 3,
+      maxlength: 40,
     },
 
     password: {
@@ -15,11 +19,17 @@ const citizenSchema = new Schema(
     email: {
       type: String,
       required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      maxlength: 254,
     },
 
     phoneNumber: {
       type: Number,
       required: true,
+      min: 1000000,
+      max: 999999999999999,
     },
 
     images: [

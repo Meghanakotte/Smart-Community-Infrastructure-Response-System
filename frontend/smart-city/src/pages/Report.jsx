@@ -1,14 +1,11 @@
 // src/pages/Report.jsx
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import "./Report.css";
 import Swal from "sweetalert2";
 import { API_BASE } from "../config";
 
-const api = axios.create({ baseURL: `${API_BASE}/city-api` });
-
-const looksLikeObjectId = (s) =>
-  typeof s === "string" && /^[a-fA-F0-9]{24}$/.test(s);
+const api = axios.create({ baseURL: `${API_BASE}/city-api`, withCredentials: true });
 
 export default function Report() {
   const [location, setLocation] = useState("");
@@ -56,15 +53,26 @@ export default function Report() {
             setLocation(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
             return;
           }
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`
-          );
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 8000);
+          let res;
+          try {
+            res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+              { headers: { Accept: "application/json" }, signal: controller.signal }
+            );
+          } finally {
+            clearTimeout(timeout);
+          }
           if (!res.ok) throw new Error("Reverse geocoding failed");
           const data = await res.json();
           setLocation(
-            data.display_name || `${lat.toFixed(6)}, ${lon.toFixed(6)}`
+            typeof data.display_name === "string" && data.display_name.trim()
+              ? data.display_name
+              : `${lat.toFixed(6)}, ${lon.toFixed(6)}`
           );
-        } catch {
+        } catch (error) {
+          console.warn("Reverse geocoding failed; using coordinates:", error.message);
           setLocation(
             `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(
               6
@@ -83,7 +91,7 @@ export default function Report() {
   };
 
   // Check duplicate complaint candidate
-  const checkDuplicateComplaint = async () => {
+  const checkDuplicateComplaint = useCallback(async () => {
     if (!location || !description || description.length < 5) return;
 
     try {
@@ -107,14 +115,14 @@ export default function Report() {
     } finally {
       setCheckingDuplicate(false);
     }
-  };
+  }, [category, description, latitude, longitude, location]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       checkDuplicateComplaint();
     }, 800);
     return () => clearTimeout(timer);
-  }, [category, location, description]);
+  }, [checkDuplicateComplaint]);
 
   useEffect(() => {
     if (message?.text) {
@@ -130,98 +138,20 @@ export default function Report() {
 
   useEffect(() => {
     let mounted = true;
-    const parseMaybeJSON = (v) => {
-      if (!v) return null;
-      try {
-        return JSON.parse(v);
-      } catch {
-        return v;
-      }
-    };
-    const localKeys = [
-      "user",
-      "currentUser",
-      "citizen",
-      "authUser",
-      "profile",
-      "token",
-      "accessToken",
-      "authToken",
-      "userId",
-      "citizenId",
-    ];
-    async function resolveUser() {
-      setLoadingUser(true);
-      setMessage(null);
-      const store = Object.fromEntries(
-        localKeys.map((k) => [k, parseMaybeJSON(localStorage.getItem(k))])
-      );
-      const token = store.token || store.accessToken || store.authToken;
-      if (token) api.defaults.headers.common.Authorization = `Bearer ${token}`;
-      else delete api.defaults.headers.common.Authorization;
-      const candidates = [
-        "user",
-        "currentUser",
-        "citizen",
-        "authUser",
-        "profile",
-      ];
-      for (const k of candidates) {
-        const val = store[k];
-        if (!val) continue;
-        const possible = typeof val === "object" ? val.user || val : val;
-        if (possible && (possible._id || possible.id || possible.email)) {
-          if (!mounted) return;
-          setUser(possible);
-          setLoadingUser(false);
-          return;
+    setLoadingUser(true);
+    api.get("/citizen/auth/me")
+      .then(({ data }) => {
+        if (mounted) setUser(data.user);
+      })
+      .catch((error) => {
+        if (mounted) setUser(null);
+        if (error.response?.status !== 401) {
+          console.error("Unable to verify citizen session:", error.message);
         }
-        if (typeof val === "string" && looksLikeObjectId(val)) {
-          try {
-            const res = await api.get(`/citizen/${val}`);
-            if (!mounted) return;
-            if (res?.data) {
-              setUser(res.data.user || res.data);
-              setLoadingUser(false);
-              return;
-            }
-          } catch {}
-        }
-      }
-      for (const pid of [store.userId, store.citizenId].filter(Boolean)) {
-        if (typeof pid === "string" && looksLikeObjectId(pid)) {
-          try {
-            const res = await api.get(`/citizen/${pid}`);
-            if (!mounted) return;
-            if (res?.data) {
-              setUser(res.data.user || res.data);
-              setLoadingUser(false);
-              return;
-            }
-          } catch {}
-        }
-      }
-      if (token) {
-        try {
-          let res = null;
-          try {
-            res = await api.get("/auth/me");
-          } catch {
-            res = await api.get("/citizen/me");
-          }
-          if (res?.data && mounted) {
-            setUser(res.data.user || res.data);
-            setLoadingUser(false);
-            return;
-          }
-        } catch {}
-      }
-      if (mounted) {
-        setUser(null);
-        setLoadingUser(false);
-      }
-    }
-    resolveUser();
+      })
+      .finally(() => {
+        if (mounted) setLoadingUser(false);
+      });
     return () => {
       mounted = false;
     };
@@ -363,11 +293,12 @@ export default function Report() {
             </button>
           </div>
 
-          {latitude && longitude && (
+          {latitude != null && longitude != null && (
             <p style={{ fontSize: "0.8rem", color: "#2563eb", margin: "4px 0 0 0" }}>
               🌐 Coordinates saved: {latitude.toFixed(4)}, {longitude.toFixed(4)}
             </p>
           )}
+          {checkingDuplicate && <p className="helper">Checking for similar reports…</p>}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
             <div>

@@ -1,28 +1,29 @@
 import nodemailer from "nodemailer";
 
-/**
- * Creates Nodemailer transporter based on environment variables or console fallback mode.
- */
-let transporter = null;
-
-try {
-  if (process.env.SMTP_HOST && process.env.SMTP_USER) {
-    transporter = nodemailer.createTransport({
+const smtpValues = ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"];
+const configuredValues = smtpValues.filter((name) => process.env[name]);
+const smtpConfigured = configuredValues.length === smtpValues.length;
+const transporter = smtpConfigured
+  ? nodemailer.createTransport({
       host: process.env.SMTP_HOST,
-      port: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587,
+      port: Number(process.env.SMTP_PORT || 587),
       secure: process.env.SMTP_SECURE === "true",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-    console.log("✉️ Nodemailer transporter initialized with SMTP server.");
-  } else {
-    console.log("ℹ️ SMTP credentials not provided. Email notifications will run in Console Test Mode.");
-  }
-} catch (err) {
-  console.warn("⚠️ Failed to initialize Nodemailer transporter:", err.message);
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    })
+  : null;
+
+if (configuredValues.length > 0 && !smtpConfigured) {
+  console.error("Email notifications are disabled: configure SMTP_HOST, SMTP_USER, and SMTP_PASS together.");
 }
+
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
 
 /**
  * Generate reusable email HTML template
@@ -48,16 +49,16 @@ export function generateEmailTemplate({ recipientName, complaintId, status, upda
       </div>
 
       <div style="padding: 24px; color: #334155;">
-        <p style="font-size: 16px; font-weight: bold;">Hello ${recipientName || "Citizen"},</p>
+        <p style="font-size: 16px; font-weight: bold;">Hello ${escapeHtml(recipientName || "Citizen")},</p>
         <p>Your complaint status has been updated. Here are the latest details:</p>
 
         <div style="background-color: #f8fafc; border-left: 4px solid ${badgeColor}; padding: 16px; margin: 16px 0; border-radius: 4px;">
-          <p style="margin: 4px 0;"><strong>Complaint ID:</strong> #${complaintId}</p>
-          <p style="margin: 4px 0;"><strong>Status:</strong> <span style="background-color: ${badgeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${status}</span></p>
-          <p style="margin: 4px 0;"><strong>Category:</strong> ${category || "General"}</p>
-          <p style="margin: 4px 0;"><strong>Location:</strong> ${location}</p>
-          <p style="margin: 4px 0;"><strong>Updated Time:</strong> ${new Date(updatedTime || Date.now()).toLocaleString()}</p>
-          ${remarks ? `<p style="margin: 8px 0 4px 0; color: #475569;"><strong>Remarks/Feedback:</strong> ${remarks}</p>` : ""}
+          <p style="margin: 4px 0;"><strong>Complaint ID:</strong> #${escapeHtml(complaintId)}</p>
+          <p style="margin: 4px 0;"><strong>Status:</strong> <span style="background-color: ${badgeColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${escapeHtml(status)}</span></p>
+          <p style="margin: 4px 0;"><strong>Category:</strong> ${escapeHtml(category || "General")}</p>
+          <p style="margin: 4px 0;"><strong>Location:</strong> ${escapeHtml(location)}</p>
+          <p style="margin: 4px 0;"><strong>Updated Time:</strong> ${escapeHtml(new Date(updatedTime || Date.now()).toLocaleString())}</p>
+          ${remarks ? `<p style="margin: 8px 0 4px 0; color: #475569;"><strong>Remarks/Feedback:</strong> ${escapeHtml(remarks)}</p>` : ""}
         </div>
 
         <p style="font-size: 13px; color: #64748b;">Thank you for contributing to a cleaner, safer, and smarter city!</p>
@@ -75,33 +76,28 @@ export function generateEmailTemplate({ recipientName, complaintId, status, upda
  */
 export async function sendStatusEmail({ toEmail, recipientName, complaintId, status, updatedTime, location, category, remarks }) {
   if (!toEmail) {
-    console.log(`[Email Service] No target email provided for Complaint #${complaintId} (${status})`);
-    return false;
+    return "disabled";
   }
 
-  const subject = `[Smart City] Status Update: Complaint #${complaintId} is now '${status}'`;
+  const subject = `[Smart City] Status Update: Complaint #${String(complaintId).replace(/[\r\n]/g, "")} is now '${String(status).replace(/[\r\n]/g, "")}'`;
   const html = generateEmailTemplate({ recipientName, complaintId, status, updatedTime, location, category, remarks });
 
   if (transporter) {
     try {
       await transporter.sendMail({
-        from: `"Smart City Portal" <${process.env.SMTP_USER || "noreply@smartcity.gov"}>`,
+        from: `"Smart City Portal" <${process.env.SMTP_USER}>`,
         to: toEmail,
         subject,
         html,
       });
-      console.log(`✅ Email sent successfully to ${toEmail} for Complaint #${complaintId}`);
-      return true;
+      return "sent";
     } catch (err) {
-      console.error(`❌ Failed to send email via SMTP to ${toEmail}:`, err.message);
+      console.error(`Email delivery failed for complaint ${complaintId}:`, err.message);
+      return "failed";
     }
   }
 
-  // Fallback log
-  console.log("\n=======================================================");
-  console.log(`📬 [SIMULATED EMAIL TO: ${toEmail}]`);
-  console.log(`SUBJECT: ${subject}`);
-  console.log(`BODY SUMMARY: Complaint ID #${complaintId} | Status: ${status} | Location: ${location}`);
-  console.log("=======================================================\n");
-  return true;
+  if (process.env.NODE_ENV === "production") return "disabled";
+  console.info(`[Simulated email] ${subject} to ${toEmail}`);
+  return "simulated";
 }

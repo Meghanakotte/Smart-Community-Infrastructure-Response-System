@@ -5,7 +5,16 @@
 
 // Calculate Haversine distance between two lat/lon points in meters
 export function haversineDistance(lat1, lon1, lat2, lon2) {
-  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return Infinity;
+  if ([lat1, lon1, lat2, lon2].some((coordinate) => coordinate == null || coordinate === "")) return Infinity;
+  const coordinates = [lat1, lon1, lat2, lon2].map(Number);
+  if (
+    coordinates.some((coordinate) => !Number.isFinite(coordinate)) ||
+    coordinates[0] < -90 || coordinates[0] > 90 ||
+    coordinates[2] < -90 || coordinates[2] > 90 ||
+    coordinates[1] < -180 || coordinates[1] > 180 ||
+    coordinates[3] < -180 || coordinates[3] > 180
+  ) return Infinity;
+  [lat1, lon1, lat2, lon2] = coordinates;
   
   const R = 6371e3; // Earth's radius in meters
   const φ1 = (lat1 * Math.PI) / 180;
@@ -17,7 +26,8 @@ export function haversineDistance(lat1, lon1, lat2, lon2) {
     Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
     Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
 
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const boundedA = Math.min(1, Math.max(0, a));
+  const c = 2 * Math.atan2(Math.sqrt(boundedA), Math.sqrt(1 - boundedA));
 
   return R * c; // Distance in meters
 }
@@ -53,15 +63,14 @@ export function textSimilarity(text1 = "", text2 = "") {
 /**
  * Check if a new complaint candidate matches an existing complaint.
  * Criteria:
- * 1. Same category (normalized)
- * 2. Same/similar location OR distance <= 100 meters
- * 3. Title/Description similarity > threshold (e.g. 0.25)
+ * A duplicate must have the same category, a nearby/similar location, and
+ * overlapping issue text; proximity alone must not merge unrelated reports.
  */
 export function isDuplicateComplaint(newComplaint, existingComplaint) {
   // Check category match
   const cat1 = (newComplaint.category || "").toLowerCase().trim();
   const cat2 = (existingComplaint.category || "").toLowerCase().trim();
-  if (cat1 !== cat2 && !cat1.includes(cat2) && !cat2.includes(cat1)) {
+  if (!cat1 || cat1 !== cat2) {
     return { isDuplicate: false, score: 0, reason: null };
   }
 
@@ -85,7 +94,10 @@ export function isDuplicateComplaint(newComplaint, existingComplaint) {
   const loc1 = (newComplaint.location || newComplaint.locationName || "").toLowerCase();
   const loc2 = (existingComplaint.location || existingComplaint.locationName || "").toLowerCase();
   const locSim = textSimilarity(loc1, loc2);
-  const locationMatches = distanceMeters <= 100 || locSim > 0.4 || loc1 === loc2 || loc1.includes(loc2) || loc2.includes(loc1);
+  const locationMatches =
+    distanceMeters <= 100 ||
+    locSim >= 0.6 ||
+    (loc1.length > 0 && loc2.length > 0 && (loc1 === loc2 || loc1.includes(loc2) || loc2.includes(loc1)));
 
   if (!locationMatches) {
     return { isDuplicate: false, score: 0, reason: null };
@@ -102,8 +114,7 @@ export function isDuplicateComplaint(newComplaint, existingComplaint) {
 
   const combinedTextSim = Math.max(titleSim, descSim, (titleSim + descSim) / 2);
 
-  // If geo distance <= 100 meters and same category, or location matches + text similarity >= 0.2
-  if (distanceMeters <= 100 || combinedTextSim >= 0.2 || locSim >= 0.6) {
+  if (combinedTextSim >= 0.2) {
     return {
       isDuplicate: true,
       score: combinedTextSim,

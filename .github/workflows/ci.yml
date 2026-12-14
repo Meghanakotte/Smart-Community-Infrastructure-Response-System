@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm audit
+        working-directory: backend
+      - run: npm test
+        working-directory: backend
+        env:
+          JWT_SECRET: test-only-signing-key-with-at-least-32-characters
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/smart-city/package-lock.json
+      - run: npm ci
+        working-directory: frontend/smart-city
+      - run: npm audit
+        working-directory: frontend/smart-city
+      - run: npm run lint
+        working-directory: frontend/smart-city
+      - run: npm run build
+        working-directory: frontend/smart-city

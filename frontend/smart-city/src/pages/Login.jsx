@@ -32,7 +32,9 @@ const Login = ({ isAdmin: isAdminProp }) => {
       try {
         localStorage.setItem("auth_in_progress", "1");
         window.dispatchEvent(new Event("authChanged"));
-      } catch (err) {}
+      } catch (storageError) {
+        console.warn("Unable to persist sign-in progress:", storageError.message);
+      }
 
       const endpoint = isAdminMode ? "/admin" : "/login";
       const body = { username: emailOrUsername, password };
@@ -40,8 +42,6 @@ const Login = ({ isAdmin: isAdminProp }) => {
       const res = await api.post(endpoint, body);
 
       const returned = res.data?.UserData || res.data?.user || res.data;
-      const token = res.data?.token || res.data?.accessToken || null;
-
       if (returned) {
         const safeUser = {
           _id: returned._id || returned.id || null,
@@ -55,33 +55,32 @@ const Login = ({ isAdmin: isAdminProp }) => {
             .toLowerCase(),
         };
 
-        try {
-          localStorage.setItem("user", JSON.stringify(safeUser));
-          if (token) localStorage.setItem("token", token);
-        } catch (err) {}
-
-        try {
-          if (typeof login === "function") login(safeUser, token);
-        } catch (err) {}
+        login(safeUser);
 
         try {
           localStorage.removeItem("auth_in_progress");
           window.dispatchEvent(new Event("authChanged"));
-        } catch (err) {}
+        } catch (storageError) {
+          console.warn("Unable to clear sign-in progress:", storageError.message);
+        }
 
         navigate(safeUser.role === "admin" ? "/admin" : "/report");
       } else {
         try {
           localStorage.removeItem("auth_in_progress");
           window.dispatchEvent(new Event("authChanged"));
-        } catch (err) {}
+        } catch (storageError) {
+          console.warn("Unable to clear sign-in progress:", storageError.message);
+        }
         setError("Login failed: no user returned from server.");
       }
     } catch (err) {
       try {
         localStorage.removeItem("auth_in_progress");
         window.dispatchEvent(new Event("authChanged"));
-      } catch (e) {}
+      } catch (storageError) {
+        console.warn("Unable to clear sign-in progress:", storageError.message);
+      }
 
       setError(
         err.response?.data?.message || "Login failed. Check credentials."

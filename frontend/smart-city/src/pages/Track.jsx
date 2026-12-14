@@ -236,7 +236,7 @@ export default function Track() {
                   <strong>Support Count:</strong> <span>{c.supportCount || 1}</span>
                 </div>
 
-                {c.latitude && c.longitude && (
+                {c.latitude != null && c.longitude != null && (
                   <div className="meta-item">
                     <strong>Coordinates:</strong> <span>{c.latitude.toFixed(4)}, {c.longitude.toFixed(4)}</span>
                   </div>

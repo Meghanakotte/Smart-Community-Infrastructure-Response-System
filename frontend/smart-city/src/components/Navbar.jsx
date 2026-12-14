@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import "./Navbar.css";
+import { API_BASE } from "../config";
 
 export default function Navbar() {
   const navigate = useNavigate();
@@ -46,9 +47,18 @@ export default function Navbar() {
     };
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/city-api/citizen/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error(`Logout failed with status ${response.status}`);
+    } catch (error) {
+      console.error("Logout request failed:", error);
+    }
     localStorage.removeItem("user");
-    localStorage.removeItem("token");
+    ["token", "accessToken", "authToken"].forEach((key) => localStorage.removeItem(key));
     localStorage.removeItem("auth_in_progress");
     window.dispatchEvent(new Event("authChanged"));
     navigate("/login");

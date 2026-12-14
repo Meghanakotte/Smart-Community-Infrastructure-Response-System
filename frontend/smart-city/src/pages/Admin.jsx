@@ -28,7 +28,7 @@ export default function Admin() {
     try {
       const parsed = JSON.parse(rawUser);
       currentUser = parsed.user || parsed;
-    } catch (e) {
+    } catch {
       currentUser = null;
     }
   }
@@ -152,11 +152,18 @@ export default function Admin() {
         const text = await res.text().catch(() => "");
         throw new Error(`Server error ${res.status}: ${text}`);
       }
+      const result = await res.json();
+      const emailMessage = {
+        sent: "Citizen was notified by email.",
+        simulated: "Status saved; email delivery was simulated in this environment.",
+        disabled: "Status saved; email delivery is not configured.",
+        failed: "Status saved, but email delivery failed. Check the server logs.",
+      }[result.emailDelivery] || "Status saved.";
 
       Swal.fire({
         icon: "success",
         title: `Status Updated to '${newStatus.toUpperCase()}' ✅`,
-        text: "Citizen has been notified via automated email notification.",
+        text: emailMessage,
         timer: 2000,
         showConfirmButton: false,
       });
@@ -260,6 +267,8 @@ export default function Admin() {
   return (
     <div className="track-wrap" style={{ maxWidth: "1200px" }}>
       <div className="track-header">🏛️ Admin Civic Management Center</div>
+      {error && <div className="track-error" role="alert">{error}</div>}
+      {message && <div className="track-message" role="status">{message}</div>}
 
       {/* Tabs */}
       <div style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap" }}>

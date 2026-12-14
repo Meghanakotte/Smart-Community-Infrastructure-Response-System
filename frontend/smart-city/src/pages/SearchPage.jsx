@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { API_BASE } from "../config";
 import PriorityBadge from "../components/PriorityBadge";
@@ -6,7 +6,7 @@ import Timeline from "../components/Timeline";
 import "./SearchPage.css";
 import Swal from "sweetalert2";
 
-const api = axios.create({ baseURL: `${API_BASE}/city-api` });
+const api = axios.create({ baseURL: `${API_BASE}/city-api`, withCredentials: true });
 
 export default function SearchPage() {
   const [search, setSearch] = useState("");
@@ -14,6 +14,8 @@ export default function SearchPage() {
   const [department, setDepartment] = useState("All");
   const [status, setStatus] = useState("All");
   const [locality, setLocality] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [submittedLocality, setSubmittedLocality] = useState("");
   const [priority, setPriority] = useState("All");
   const [sortBy, setSortBy] = useState("newest");
   const [page, setPage] = useState(1);
@@ -32,7 +34,9 @@ export default function SearchPage() {
     try {
       const parsed = JSON.parse(rawUser);
       currentUser = parsed.user || parsed;
-    } catch {}
+    } catch (error) {
+      console.warn("Unable to read saved user:", error.message);
+    }
   }
 
   const categories = [
@@ -59,16 +63,16 @@ export default function SearchPage() {
 
   const statuses = ["All", "submitted", "pending", "verified", "assigned", "in-progress", "resolved", "rejected"];
 
-  const fetchComplaints = async () => {
+  const fetchComplaints = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = {
-        search,
+        search: submittedSearch,
         category,
         department,
         status,
-        locality,
+        locality: submittedLocality,
         priority,
         sortBy,
         page,
@@ -84,16 +88,22 @@ export default function SearchPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [category, department, status, priority, sortBy, page, submittedSearch, submittedLocality]);
 
   useEffect(() => {
     fetchComplaints();
-  }, [category, department, status, priority, sortBy, page]);
+  }, [fetchComplaints]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
-    fetchComplaints();
+    const nextSearch = search.trim();
+    const nextLocality = locality.trim();
+    setSubmittedSearch(nextSearch);
+    setSubmittedLocality(nextLocality);
+    if (page === 1 && nextSearch === submittedSearch && nextLocality === submittedLocality) {
+      fetchComplaints();
+    }
   };
 
   const handleSupportIssue = async (complaintId) => {
@@ -208,7 +218,12 @@ export default function SearchPage() {
                 placeholder="Filter locality..."
                 value={locality}
                 onChange={(e) => setLocality(e.target.value)}
-                onBlur={() => { setPage(1); fetchComplaints(); }}
+                onBlur={() => {
+                  const nextLocality = locality.trim();
+                  setPage(1);
+                  setSubmittedLocality(nextLocality);
+                  if (page === 1 && nextLocality === submittedLocality) fetchComplaints();
+                }}
               />
             </div>
           </div>
@@ -255,7 +270,7 @@ export default function SearchPage() {
                 <div className="detail-chip">
                   <strong>📍 Location:</strong> {c.location || c.locationName || "—"}
                 </div>
-                {c.latitude && c.longitude && (
+                {c.latitude != null && c.longitude != null && (
                   <div className="detail-chip coordinates">
                     <strong>🌐 Coordinates:</strong> {c.latitude.toFixed(4)}, {c.longitude.toFixed(4)}
                   </div>

@@ -4,7 +4,7 @@ import "./AnalyticsCharts.css";
 export default function AnalyticsCharts({ data }) {
   if (!data) return null;
 
-  const { byCategory = [], byDepartment = [], monthlyTrend = [], totalComplaints = 1 } = data;
+  const { byCategory = [], byDepartment = [], monthlyTrend = [] } = data;
 
   const maxCatCount = Math.max(...byCategory.map((c) => c.count), 1);
   const maxDeptCount = Math.max(...byDepartment.map((d) => d.count), 1);

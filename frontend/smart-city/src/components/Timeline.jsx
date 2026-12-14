@@ -1,18 +1,7 @@
 import React from "react";
 import "./Timeline.css";
 
-export default function Timeline({ events = [], currentStatus = "submitted" }) {
-  // Standard stages in order
-  const standardStages = [
-    { key: "submitted", label: "Complaint Submitted" },
-    { key: "verified", label: "Verified" },
-    { key: "assigned", label: "Assigned" },
-    { key: "in-progress", label: "In Progress" },
-    { key: "resolved", label: "Resolved" },
-  ];
-
-  const normCurrentStatus = (currentStatus || "submitted").toLowerCase();
-
+export default function Timeline({ events = [] }) {
   return (
     <div className="timeline-container">
       <h4 className="timeline-title">📍 Issue Lifecycle Timeline</h4>
